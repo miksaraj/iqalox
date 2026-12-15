@@ -1104,8 +1104,10 @@ the module (`add 'import std.math.sqrt'`).
     function and each of decisions 45-52, the pinned random sequence,
     `seed` (including big and negative seeds), and `randomInt` over
     small, int64-wide and 2^101-wide ranges.
-- **Sanitizers.** SANITIZER_RESULT
-- **Optimizer differential.** DIFFERENTIAL_RESULT
+- **Sanitizers.** Clean under ASan/UBSan, the Catch2 suite and every
+  example.
+- **Optimizer differential.** Passes on 205 programs, `math.iqx`
+  included.
 - **Examples.** A new `langspec/examples/math.iqx`.
 - **Docs.** `docs/LANGUAGE.md` §13 gains a `std.math` section.
 
