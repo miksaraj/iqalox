@@ -276,7 +276,7 @@ TEST_CASE("randomInt stays within any inclusive range, however large", "[stdmath
     REQUIRE_THAT(errorOf(vm, "seed", {f(1.0)}), ContainsSubstring("seed: argument must be an integer"));
 }
 
-TEST_CASE("random is in [0, 1)", "[stdmath][random]") {
+TEST_CASE("random is at least 0 and below 1", "[stdmath][random]") {
     Vm vm;
     for (int k = 0; k < 1000; ++k) {
         double d = asDouble(call(vm, "random", {}));
