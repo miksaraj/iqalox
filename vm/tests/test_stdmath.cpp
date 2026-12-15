@@ -263,8 +263,10 @@ TEST_CASE("randomInt stays within any inclusive range, however large", "[stdmath
     bool sawBig = false;
     for (int k = 0; k < 50; ++k) {
         Value n = call(vm, "randomInt", {lo, hi});
-        REQUIRE(numeric::compare(n, lo) >= 0);
-        REQUIRE(numeric::compare(n, hi) <= 0);
+        // Evaluated outside REQUIRE: MSVC can't compare a partial_ordering
+        // with 0 inside Catch's expression decomposition.
+        bool inRange = numeric::compare(n, lo) >= 0 && numeric::compare(n, hi) <= 0;
+        REQUIRE(inRange);
         sawBig = sawBig || !isSmallInt(n);
     }
     REQUIRE(sawBig);

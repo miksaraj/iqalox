@@ -316,7 +316,7 @@ Value nativeRandomInt(Vm& vm, const std::vector<Value>& args) {
                 BigInt word = fromUint64(vm.random.next());
                 mpz_add(offset.get(), offset.get(), word.get());
             }
-            mpz_fdiv_r_2exp(offset.get(), offset.get(), bits);
+            mpz_fdiv_r_2exp(offset.get(), offset.get(), static_cast<mp_bitcnt_t>(bits));
         } while (mpz_cmp(offset.get(), span.get()) >= 0);
     }
     mpz_add(offset.get(), offset.get(), lo.get());
