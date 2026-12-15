@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 #include "bytecode.hpp"
 #include "natives.hpp"
@@ -67,6 +68,12 @@ void Vm::defineNatives() {
     globals["multiply"] = objValue(allocate<ObjNativeFunction>("multiply", 2, nativeMultiply));
     globals["add"] = objValue(allocate<ObjNativeFunction>("add", 2, nativeAdd));
     globals["subtract"] = objValue(allocate<ObjNativeFunction>("subtract", 2, nativeSubtract));
+    // docs/PLAN-0.4.md Phase 5: std.math. None call back into user code.
+    for (const NativeSpec& spec : mathNatives()) {
+        globals[spec.name] = objValue(allocate<ObjNativeFunction>(spec.name, spec.arity, spec.function));
+    }
+    globals[kInfName] = doubleValue(std::numeric_limits<double>::infinity());
+    globals[kNanName] = doubleValue(std::numeric_limits<double>::quiet_NaN());
 }
 
 Vm::~Vm() {

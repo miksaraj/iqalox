@@ -307,6 +307,39 @@ Asked when Phase 4 began: the edges decisions 13-19 didn't reach.
     decision 15's iteration covers comprehension generators and spread,
     and `[x, ..."bc"]` is the way to write it.
 
+### Decided at Phase 5 start
+
+Asked when Phase 5 began: the edges decisions 11 and 26 didn't reach.
+
+45. **Outside their domain, the float functions give IEEE results**, as in
+    C, Java, JavaScript, Rust and Go: `sqrt -1` and `asin 2` are `nan`,
+    `log 0` is `-inf`. Python's "math domain error" was not chosen; this
+    matches decision 12, where a float zero divisor gives `inf`/`nan`.
+    Overflow (`exp 1000`) gives `inf`.
+46. **`sign x` has the same type as `x`**, like `abs`: `sign -7 == -1`,
+    `sign -2.5 == -1.0`, and a float zero or `nan` comes back unchanged
+    (`sign -0.0` is `-0.0`), as in Julia and NumPy.
+47. **`min`, `max`, `minOf`, `maxOf` and `clamp` take numbers only.** A
+    string is a runtime error, though strings are ordered (decision 16);
+    `std.string` can add its own later.
+48. **`nan` wins in `min`, `max`, `minOf`, `maxOf` and `clamp`**: any
+    `nan` argument makes the result `nan`, whatever its position, as in
+    JavaScript's `Math.min`, Julia and IEEE 754-2019's `minimum`.
+49. **`modPow` with a negative exponent uses the modular inverse**, as
+    Python 3.8's three-argument `pow` does: `modPow 3, -1, 7 == 5`. It is
+    a runtime error when the base has no inverse (`modPow 2, -1, 4`).
+50. **`clamp x, lo, hi` with `lo > hi` is a runtime error**, like Rust's
+    `clamp` and Kotlin's `coerceIn`.
+51. **A tie in `min`/`max`/`minOf`/`maxOf` returns the first value**,
+    Python's rule: `min 1, 1.0 == 1` and `min 1.0, 1 == 1.0`. This only
+    shows across types, since `1 == 1.0` is false (decision 7).
+52. **The integer functions take integers only**: `gcd`, `lcm`, `isqrt`,
+    `modPow`, and `randomInt`'s bounds and `seed`'s argument. A whole
+    float (`gcd 4.0, 6`) is a runtime error, the rule decisions 9 and 10
+    already apply to indices and bitwise operators. Results follow Python:
+    `gcd`/`lcm` are non-negative, `gcd 0, 0 == 0`, and `isqrt` of a
+    negative number is an error.
+
 ### Standard library
 
 22. **Conventions shared by all three new modules**:
@@ -555,7 +588,7 @@ land it, verified by new tests (§6).
 | Code-point strings: indexing, negative, slices, immutability | §1.13-14, §1.42-43 | Done |
 | String iteration (generators, spread) and ordering | §1.15-16, §1.44 | Done |
 | `\u{...}` / `\x..` escapes; raw strings `r"..."` | §1.17-19, §1.40-41 | Done |
-| `std.math` | §1.11, §1.26 | Not started |
+| `std.math` | §1.11, §1.26, §1.45-52 | Done |
 | `std.string` (incl. `format`, shared natives) | §1.20-25 | Not started |
 | `std.regex` | §1.27-28 | Not started |
 | Second set of compiler optimizations (LICM, strength reduction) | §1.29 | Not started |
@@ -1015,8 +1048,66 @@ at the start of this phase).
   §3 (the string model) and §13 (`length`), the lexical grammar in
   `README.md`, and `langspec/SYNTAX_GRAMMAR.md`.
 
-**Phase 5 — `std.math`.** Decisions 11 and 26, plus `0.3`-Phase-6-style
-import-gating, with "forgot an import" errors that name the module.
+**Phase 5 — `std.math` — done.** Decisions 11 and 26, plus 45-52
+(asked at the start of this phase). Import-gating needed nothing new: the
+`0.3` Phase 6 machinery already gives "forgot an import" errors that name
+the module (`add 'import std.math.sqrt'`).
+
+*Compiler.*
+- **Module.** `Stdlib.fs` gains `std.math`. Every function is a native,
+  since none calls back into user code. `inf` and `nan` are natives too,
+  as plain float values rather than functions.
+- **Constants.** `pi`, `e` and `tau` are `pub var`s in the module's
+  Iqalox source, written as the doubles nearest their true values. The
+  compiler therefore knows them: they fold, and the division-by-zero
+  check accepts `x / pi` with no guard. `inf` and `nan` stay VM-side
+  because the compiler never folds a non-finite value, so `x / inf` still
+  needs a guard like any non-constant divisor.
+- **Test.** `StdlibTests`' export check now accepts `pub var`s as well
+  as `pub fun`s.
+
+*VM.*
+- **Natives.** New `vm/src/stdmath.hpp`/`.cpp`, registered from a table
+  by `Vm::defineNatives`. Errors name the function
+  (`gcd: argument must be an integer, got float.`).
+- **Exactness.** `int` and the rounding functions turn an integral
+  double into an exact integer with `mpz_set_d`, so `floor 1e30` is
+  exact. `round` breaks ties to even by hand, independent of the FPU
+  rounding mode. `abs` of the smallest int64 promotes to a big integer.
+  The float functions convert through `numeric::toDouble`, so an
+  integer beyond the double range is decision 6's "too large" error.
+- **Integer functions.** These are mini-gmp's `mpz_gcd`, `mpz_lcm`,
+  `mpz_sqrt`, `mpz_powm` and `mpz_invert`. `modPow`'s result is floored
+  like `%`, so its sign follows the modulus, and a modulus of ±1 gives 0.
+- **Random.** `Random` is xoshiro256\*\* seeded through SplitMix64, the
+  pairing its authors recommend (§2 item 4). Each `Vm` owns one, seeded
+  from `std::random_device`.
+  - `random()` takes the top 53 bits of a draw.
+  - `randomInt` draws exactly the bits `hi - lo` needs and rejects
+    out-of-range draws, so it is unbiased for a range of any size. The
+    full int64 range takes one draw.
+  - `seed n` uses `n`'s low 64 bits in two's complement, so `seed n` and
+    `seed (n + 2 ^ 64)` give the same sequence.
+  - The sequence is pinned by test values from an independent
+    implementation.
+- **Platform note.** The trigonometric, `exp` and `log` functions are the
+  C++ standard library's, which may differ in the last bit between
+  platforms. Everything else in `std.math` is exact or correctly rounded.
+
+*Verification.*
+- **Tests.**
+  - xUnit: 405, up from 399. New cases cover the import hints for a
+    function, a constant and `inf`, how each kind of export binds, `x /
+    pi` passing the division check while `x / inf` doesn't, user
+    declarations of `min`/`round`/`e`, and the constants' exact values.
+  - Catch2: 168, up from 151. A new `test_stdmath.cpp` covers every
+    function and each of decisions 45-52, the pinned random sequence,
+    `seed` (including big and negative seeds), and `randomInt` over
+    small, int64-wide and 2^101-wide ranges.
+- **Sanitizers.** SANITIZER_RESULT
+- **Optimizer differential.** DIFFERENTIAL_RESULT
+- **Examples.** A new `langspec/examples/math.iqx`.
+- **Docs.** `docs/LANGUAGE.md` §13 gains a `std.math` section.
 
 **Phase 6 — `std.string`.** Decisions 20-25:
 - the same-origin import rule (decision 23), with `length`/`reverse`/

@@ -48,6 +48,7 @@ let private globalNamesReferenced (linked: LinkedProgram) =
         match e with
         | BVariable(GlobalBinding n, _) -> [ n ]
         | BCall(c, args) -> walk c @ List.collect walk args
+        | BVector items -> List.collect walk items
         | _ -> []
     linked.Bound
     |> List.collect (function
@@ -63,7 +64,8 @@ let ``each built-in module's source parses and exports exactly the pub funs it l
             stmts
             |> List.choose (function
                 | PubStmt(_, FunctionStmt decl) -> Some decl.Name.Lexeme
-                | PubStmt _ -> failwith $"{m.Name}: only pub funs expected"
+                | PubStmt(_, VarStmt(name, _, _)) -> Some name.Lexeme
+                | PubStmt _ -> failwith $"{m.Name}: only pub funs and vars expected"
                 | other -> failwith $"{m.Name}: unexpected top-level statement %A{other}")
         Assert.Equal<string list>(List.sort m.SourceExports, List.sort exported)
 
@@ -174,13 +176,14 @@ let ``a user file that would shadow a built-in module is an error, not a silent 
 [<Fact>]
 let ``the whole library compiles to a single chunk`` () =
     let source =
-        "import std.vector.push, std.vector.pop, std.vector.length, std.vector.reverse, std.vector.concat\nimport std.vector.map, std.vector.filter, std.vector.reduce, std.vector.sort\nimport std.matrix.elementwise, std.matrix.transpose, std.matrix.multiply, std.matrix.add, std.matrix.subtract\nprint map (x) -> x, [1]"
+        "import std.vector.push, std.vector.pop, std.vector.length, std.vector.reverse, std.vector.concat\nimport std.vector.map, std.vector.filter, std.vector.reduce, std.vector.sort\nimport std.matrix.elementwise, std.matrix.transpose, std.matrix.multiply, std.matrix.add, std.matrix.subtract\nimport std.math.pi, std.math.sqrt\nprint map (x) -> x, [1]"
     let linked = linkMain source
     Assert.All(linked.Diagnostics, fun d -> Assert.Empty d.Errors)
     let _, fileNames, errors = compileSegments linked.Segments
     Assert.Empty errors
     Assert.Contains("<std.vector>", fileNames)
     Assert.Contains("<std.matrix>", fileNames)
+    Assert.Contains("<std.math>", fileNames)
 
 [<Fact>]
 let ``a brace group of std imports binds every name, aliases included`` () =
@@ -194,3 +197,49 @@ let ``a brace group of std imports binds every name, aliases included`` () =
 let ``a name imported through a group collides like any other import`` () =
     let linked = linkMain "import std.vector.{sort}\nfun sort(x) {\n    return x\n}\nprint 1"
     Assert.Contains("Variable 'sort' already declared.", mainErrors linked)
+
+// docs/PLAN-0.4.md Phase 5: std.math.
+
+[<Fact>]
+let ``a std.math name used without importing it says to import it from std.math`` () =
+    let errors = mainErrors (linkMain "print sqrt 2\nprint pi\nprint inf")
+    Assert.Contains("'sqrt' is part of the standard library and isn't in scope; add 'import std.math.sqrt'.", errors)
+    Assert.Contains("'pi' is part of the standard library and isn't in scope; add 'import std.math.pi'.", errors)
+    Assert.Contains("'inf' is part of the standard library and isn't in scope; add 'import std.math.inf'.", errors)
+
+[<Fact>]
+let ``std.math's functions and inf and nan are natives; pi, e and tau are module constants`` () =
+    let linked = linkMain "import std.math.{sqrt, inf, nan, pi, e, tau}\nprint sqrt 2\nprint [inf, nan, pi, e, tau]"
+    Assert.Empty(mainErrors linked)
+    let referenced = globalNamesReferenced linked
+    Assert.Contains("sqrt", referenced)
+    Assert.Contains("inf", referenced)
+    Assert.Contains("std.math::pi", referenced)
+
+[<Fact>]
+let ``pi, e and tau are compile-time constants, so dividing by them needs no guard`` () =
+    let linked = linkMain "import std.math.{pi, e, tau}\nvar x mut = 1\nx = 2\nprint x / pi\nprint x // e\nprint x % tau"
+    Assert.Empty(mainErrors linked)
+
+[<Fact>]
+let ``inf and nan are not compile-time constants, so dividing by them still needs a guard`` () =
+    let errors = mainErrors (linkMain "import std.math.inf\nprint 1 / inf")
+    Assert.NotEmpty errors
+
+[<Fact>]
+let ``a program may still declare its own min, round and e`` () =
+    let linked = linkMain "var min = 1\nvar round = 2\nvar e = 3\nprint [min, round, e]"
+    Assert.Empty(mainErrors linked)
+
+[<Fact>]
+let ``std.math's constants are the doubles nearest their true values`` () =
+    let m = (tryFind "std.math").Value
+    let constants =
+        parseText m.Source
+        |> List.choose (function
+            | PubStmt(_, VarStmt(name, Some(Literal(FloatValue v)), _)) -> Some(name.Lexeme, v)
+            | _ -> None)
+        |> Map.ofList
+    Assert.Equal(System.Math.PI, constants.["pi"])
+    Assert.Equal(System.Math.E, constants.["e"])
+    Assert.Equal(System.Math.Tau, constants.["tau"])
