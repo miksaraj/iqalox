@@ -53,6 +53,7 @@ add_library(iqaloxvm_core STATIC
     src/value.cpp
     src/vm.cpp
     src/natives.cpp
+    src/stdmath.cpp
     src/numeric.cpp
     src/utf8.cpp
     src/dependencies.cpp

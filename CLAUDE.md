@@ -418,7 +418,7 @@ own `sort`/`push` can never clobber a native in the VM's flat global table.
 
 ## Architecture (`compiler/` + `vm/`, 0.4)
 
-**In progress: Phases 0 (dependency plumbing), 1 (the integer type), 2 (`//` and bitwise operators), 3 (the compile-time division-by-zero check) and 4 (the string model) have landed.** See `docs/PLAN-0.4.md`. Its §1 records the
+**In progress: Phases 0 (dependency plumbing), 1 (the integer type), 2 (`//` and bitwise operators), 3 (the compile-time division-by-zero check), 4 (the string model) and 5 (`std.math`) have landed.** See `docs/PLAN-0.4.md`. Its §1 records the
 design decisions the repository owner settled before any code. **Treat them as
 decided; don't re-open them.** The handful still pending are listed in §2 and
 are to be asked when their phase starts. In outline:
@@ -511,6 +511,17 @@ Phase 4 added the string model:
   opcode, which accepts strings. Cons keeps `VectorLength`, which doesn't.
 - **Source.** `Scanner.decodeSource` decodes strictly; `\u{...}`, `\x..`
   and raw `r"..."` strings are scanned in `Scanner.fs`.
+
+Phase 5 added `std.math`:
+- **Natives.** Every function lives in `vm/src/stdmath.cpp`, registered
+  from a table. `inf` and `nan` are native *values*, not functions.
+- **Constants.** `pi`, `e` and `tau` are `pub var`s in `Stdlib.fs`'s
+  source half, so the compiler can fold them and the division check
+  accepts `x / pi`. The compiler never folds a non-finite value, which is
+  why `inf`/`nan` stay VM-side.
+- **Random.** `Random` (xoshiro256\*\* seeded through SplitMix64) is
+  pinned by test values. Don't swap in `<random>`'s distributions: they
+  differ between standard libraries.
 
 ## Engineering conventions
 

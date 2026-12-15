@@ -1,0 +1,88 @@
+<#
+    std.math (0.4, docs/PLAN-0.4.md decisions 11, 26 and 45-52, Phase 5).
+
+    Conversions, rounding, powers and logs, trigonometry, exact integer
+    functions, float specials, constants and a seedable random generator.
+    Like the rest of the standard library, every name must be imported.
+#>
+import std.math.{int, float, isInt, isFloat}
+import std.math.{abs, sign, clamp, min, max, maxOf}
+import std.math.{floor, ceil, round}
+import std.math.{sqrt, log, log2, cos, atan2}
+import std.math.{gcd, lcm, isqrt, modPow}
+import std.math.{isNan, isInf, pi, e, tau, inf, nan}
+import std.math.{random, randomInt, seed}
+
+# Paren-free calls bind tighter than operators, so an argument that is
+# an expression, or a call whose result is, needs parentheses.
+
+# Conversions: int truncates toward zero; float makes an int a float.
+print int(-3.7)
+print float(3)
+print isInt(3)
+print isFloat(3)
+
+# abs and sign keep their argument's type.
+print abs(-2.5)
+print sign(-7)
+print sign(-2.5)
+
+# Rounding gives exact ints; round breaks ties to even.
+print round(2.5)
+print round(3.5)
+print floor(-0.5)
+print ceil(1e20)
+
+# min and max: nan wins, and a tie returns the first value.
+var smaller = min 1, 1.0
+print smaller
+var largest = maxOf [3, 7.5, 2]
+print largest
+var limited = clamp 12, 0, 10
+print limited
+var withNan = max 1.0, nan
+print withNan
+
+# Powers, logs and trigonometry give floats. Outside their domain they
+# give IEEE results instead of errors.
+print sqrt(2)
+print log2(1024)
+print sqrt(-1)
+print log(0)
+print cos(pi)
+var angle = atan2 1, 1
+print(angle * 4 == pi)
+
+# pi, e and tau are compile-time constants, so dividing by one needs no
+# guard.
+var radius = 2
+print(tau * radius)
+print(radius / pi)
+print log(e)
+
+# Exact integer functions, for integers of any size.
+var divisor = gcd 84, 36
+print divisor
+var multiple = lcm 4, 6
+print multiple
+print isqrt(10 ^ 40)
+var power = modPow 3, (10 ^ 18), 1000000007
+print power
+var inverse = modPow 3, (-1), 7
+print inverse
+
+# Float specials.
+print isNan(nan)
+print isInf(-inf)
+print isInf(1e308 * 10)
+
+# A seeded generator repeats its sequence on every platform.
+seed 2026
+var first = randomInt 1, 6
+var second = randomInt 1, 6
+seed 2026
+var firstAgain = randomInt 1, 6
+var secondAgain = randomInt 1, 6
+print(first == firstAgain and second == secondAgain)
+var r = random()
+print(r >= 0 and r < 1)

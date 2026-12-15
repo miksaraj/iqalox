@@ -101,10 +101,22 @@ pub fun elementwise(fn, a, b) {
 }
 """
 
+/// `std.math`'s Iqalox-source half: only the finite constants, written as
+/// literals so the compiler knows their values (constant folding, and the
+/// division-by-zero check accepts `x / pi`). `inf` and `nan` are VM-side
+/// values instead (`vm/src/stdmath.hpp`), because the compiler never folds
+/// a non-finite value. Each literal is the double nearest the true value.
+let private mathSource =
+    """
+pub var pi = 3.141592653589793
+pub var e = 2.718281828459045
+pub var tau = 6.283185307179586
+"""
+
 /// A built-in module: `Natives` are VM-registered natives it exports under
 /// their bare runtime names; `Source` is Iqalox compiled only when imported.
 ///
-/// `SourceExports` lists the `pub fun`s in `Source` by hand (checked against
+/// `SourceExports` lists the `pub` declarations in `Source` by hand (checked against
 /// the parsed source by a test) -- it exists so the compiler can tell a user
 /// who forgot an import which module a name lives in without parsing every
 /// built-in module just to find out.
@@ -122,7 +134,22 @@ let modules: BuiltinModule list =
       { Name = "std.matrix"
         Natives = [ "transpose"; "multiply"; "add"; "subtract" ]
         SourceExports = [ "elementwise" ]
-        Source = matrixSource } ]
+        Source = matrixSource }
+      // docs/PLAN-0.4.md decisions 11 and 26 (Phase 5). Every function is a
+      // native (`vm/src/stdmath.cpp`); `inf`/`nan` are native values.
+      { Name = "std.math"
+        Natives =
+          [ "int"; "float"; "isInt"; "isFloat"
+            "abs"; "sign"; "clamp"; "min"; "max"; "minOf"; "maxOf"
+            "floor"; "ceil"; "round"; "trunc"
+            "sqrt"; "exp"; "log"; "log2"; "log10"
+            "sin"; "cos"; "tan"; "asin"; "acos"; "atan"; "atan2"
+            "gcd"; "lcm"; "isqrt"; "modPow"
+            "isNan"; "isInf"
+            "inf"; "nan"
+            "random"; "randomInt"; "seed" ]
+        SourceExports = [ "pi"; "e"; "tau" ]
+        Source = mathSource } ]
 
 /// Every built-in native, across all modules.
 let allNatives: string list = modules |> List.collect (fun m -> m.Natives)

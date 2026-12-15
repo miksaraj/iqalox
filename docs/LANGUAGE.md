@@ -1252,6 +1252,9 @@ The modules:
   `filter`, `reduce`, `sort`
 - **`std.matrix`** — `transpose`, `multiply`, `add`, `subtract`,
   `elementwise`
+- **`std.math`** (new for `0.4`) — conversions, rounding, powers and
+  logs, trigonometry, integer functions, constants and random numbers;
+  see [below](#math-stdmath-new-for-04)
 
 ### Core
 
@@ -1352,9 +1355,105 @@ print subtract a, b                      # [[-4, -4], [-4, -4]]
 print elementwise (x, y) -> x * y, a, b  # [[5, 12], [21, 32]]
 ```
 
+### Math (`std.math`, new for `0.4`)
+
+Every name is imported like any other library name:
+`import std.math.{sqrt, pi, round}`. Arguments are numbers unless a
+function says otherwise; anything else is a runtime error that names
+the function (`sqrt: argument must be a number, got string.`).
+
+**Conversions and type tests.**
+
+- **`int x`** truncates a float toward zero, exactly however large
+  (`int -3.7 == -3`, `int 1e20 == 100000000000000000000`). An int comes
+  back unchanged. `inf`, `nan` and strings are errors; a string needs
+  `std.string`'s `parseInt`.
+- **`float x`** converts an int to the nearest float. An int beyond the
+  float range is an error ("Integer too large to convert to float.").
+- **`isInt x`** / **`isFloat x`** accept any value. They are the only
+  type tests: Iqalox has no general `typeOf`.
+
+**Basic.**
+
+- **`abs x`** and **`sign x`** keep their argument's type:
+  `sign -7 == -1`, `sign -2.5 == -1.0`, and a float zero or `nan` comes
+  back unchanged (`sign -0.0` is `-0.0`).
+- **`min a, b`**, **`max a, b`**, and **`minOf v`** / **`maxOf v`** for a
+  vector (an empty vector is an error). They compare numbers only.
+  - **`nan` wins**: if any value is `nan`, so is the result, whatever its
+    position.
+  - **A tie returns the first value.** This is visible across types,
+    since `1 == 1.0` is false: `min 1, 1.0` is `1`, `min 1.0, 1` is `1.0`.
+- **`clamp x, lo, hi`** limits `x` to `[lo, hi]`. `lo > hi` is an error,
+  and a `nan` anywhere gives `nan`.
+
+**Rounding.** **`floor`**, **`ceil`**, **`round`** and **`trunc`** return
+exact ints (`floor 1e30` has all 31 digits). An int comes back unchanged;
+`inf` and `nan` are errors. **`round` breaks ties to even**:
+`round 2.5 == 2`, `round 3.5 == 4`, `round -0.5 == 0`.
+
+**Powers, logs and trigonometry** return floats: **`sqrt`**, **`exp`**,
+**`log`** (natural), **`log2`**, **`log10`**, and in radians **`sin`**,
+**`cos`**, **`tan`**, **`asin`**, **`acos`**, **`atan`** and
+**`atan2 y, x`**.
+
+- **Outside their domain they follow IEEE**, as `/` does with a float
+  zero: `sqrt -1` and `asin 2` are `nan`, `log 0` is `-inf`, and
+  `exp 1000` is `inf`. Test with `isNan`/`isInf`.
+- These are the C++ standard library's functions, so a result may
+  differ in its last bit between platforms.
+
+**Integer functions** take ints of any size, and only ints (a whole float
+such as `4.0` is an error):
+
+- **`gcd a, b`** / **`lcm a, b`** are never negative; `gcd 0, 0 == 0`.
+- **`isqrt n`** is the floor of the square root, exactly. A negative `n`
+  is an error.
+- **`modPow b, e, m`** is `b ^ e % m` without the huge intermediate.
+  - Its sign follows `m`, like `%`: `modPow 2, 10, -7 == -5`.
+  - **A negative exponent uses the modular inverse**:
+    `modPow 3, -1, 7 == 5`, because `3 * 5 % 7 == 1`. It is an error when
+    there is no inverse (`modPow 2, -1, 4`).
+  - `m == 0` is an error.
+
+**Float specials.** **`isNan x`** and **`isInf x`** (false for any int).
+
+**Constants.** **`pi`**, **`e`**, **`tau`**, **`inf`** and **`nan`**.
+
+- `pi`, `e` and `tau` are compile-time constants, so the
+  division-by-zero check ([§5](#5-operators-and-precedence)) accepts
+  `x / pi` with no guard.
+- `inf` and `nan` are not, so a division by either still needs one.
+
+**Random numbers.**
+
+- **`random()`** returns a float in `[0, 1)`.
+- **`randomInt lo, hi`** returns an int in `[lo, hi]`, both inclusive,
+  for a range of any size. `lo > hi` is an error.
+- **`seed n`** makes the sequence repeatable. Without it, each run
+  starts from fresh entropy.
+  - The generator is xoshiro256\*\*, so a seed gives the same sequence on
+    every platform.
+  - Any int is a seed, but only its low 64 bits count.
+
+```
+import std.math.{sqrt, round, pi, modPow, randomInt, seed}
+
+print sqrt(2)                 # 1.4142135623730951
+print round(2.5)              # 2
+var power = modPow 3, (10 ^ 18), 1000000007
+print power                   # 246336683
+seed 2026
+var roll = randomInt 1, 6     # the same roll on every run and platform
+```
+
+As with every call ([§8](#8-the-call-syntax-no-parentheses)), an
+argument that is an expression needs parentheses (`sqrt (x * 2)`,
+`modPow 3, (10 ^ 18), m`), and so does a call used inside one:
+`print sqrt 4 * 2` means `(print sqrt 4) * 2`.
+
 Everything else commonly found in a language's standard library — string
-manipulation beyond `concat`, math beyond the operators in
-[§5](#5-operators-and-precedence), I/O, collections beyond vectors — is
+manipulation beyond `concat`, I/O, collections beyond vectors — is
 **not implemented yet**; see `ROADMAP.md`'s "Standard library vision"
 section for what's planned and roughly when.
 

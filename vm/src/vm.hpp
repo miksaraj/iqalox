@@ -12,6 +12,7 @@
 #include "bytecode.hpp"
 #include "numeric.hpp"
 #include "object.hpp"
+#include "stdmath.hpp"
 #include "value.hpp"
 
 #if defined(_MSC_VER)
@@ -158,6 +159,10 @@ public:
     // trigger normally would, to shake out rooting bugs in tests. Only
     // takes effect once `gcEnabled` is also true (see `allocate`).
     bool stressGc = false;
+
+    // `std.math`'s random generator (`random`, `randomInt`, `seed`), seeded
+    // from entropy at construction.
+    Random random;
 
     // Looks up a global by name -- also how `vm/tests/test_vm.cpp`'s
     // hand-assembled fixtures read a result back out without going
